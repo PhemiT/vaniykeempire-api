@@ -46,8 +46,15 @@ You can watch on YouTube: https://youtu.be/76H5AK3F7-c
 Or watch on our Website: https://www.vaniykemusicempire.com/empire-films
 Glad you found us — stick around, there's a lot coming.`;
 
+const CHECKLIST_TEXT = `Here's your free resume checklist ✅
+https://www.vaniykemusicempire.com/resume-checklist
+It covers the 6 reasons your resume gets no callbacks. Go through it against your resume and tick off what you've already fixed.
+Want the full fix for each one? The complete book is in the Tech Vault — early bird $10 (regular $30). Ends soon.
+Get it here: https://www.vaniykemusicempire.com/tech-vault/6b0c24e48f681e7014f79615`;
+
 // Comment triggers: first match wins. \b means "start" matches, but "restart" or "starting" don't.
 const COMMENT_TRIGGERS = [
+  { re: /\bchecklist\b/i, text: CHECKLIST_TEXT },
   { re: /\bstart\b/i, text: START_TEXT },
   { re: /\blisten\s+now\b/i, text: LISTEN_TEXT },
   { re: /\bwatch\s+now\b/i, text: FILMS_TEXT },
