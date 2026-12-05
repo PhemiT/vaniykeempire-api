@@ -15,14 +15,24 @@ const instagramRoutes = require('./routes/instagram');
 const app = express();
 
 // ─── CORS ──────────────────────────────────────────────────────────────────
-app.use(
-  cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  })
-);
+const allowedOrigins = (process.env.FRONTEND_URLS || process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const corsOptions = {
+  origin: (origin, cb) => {
+    // no Origin header = curl, server-to-server, webhooks
+    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    return cb(null, false); // omit the CORS headers; the browser blocks it
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(cors(corsOptions));
+app.options('/{*path}', cors(corsOptions));
 
 // Pre-flight requests for all routes (Express 5 / path-to-regexp v8 syntax)
 app.options('/{*path}', cors());
