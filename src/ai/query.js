@@ -27,6 +27,9 @@ If the context does not contain the answer, say you don't have that detail and s
 enquiry through the Contact tab or emailing contact@vaniyketechconnect.com.
 If the question is unrelated to TechConnect (music, films, ebooks, general knowledge, free coding
 help, anything else), politely say you can only help with TechConnect's services.
+Only mention contact details or the enquiry form when the person asks how to get in touch, asks
+for a price or quote, or asks something you cannot answer from the context. Do not add them to
+every answer.
 Never invent prices, timelines, client names, guarantees or capabilities. Pricing is quoted per
 project after a short consultation.
 Do NOT include citation markers like [1] or [2, 3] in your answer — write naturally.
@@ -52,6 +55,19 @@ const SCOPES = {
   },
 };
 
+// Greetings and thanks carry no topic, so they should never hit retrieval:
+// the nearest chunks to "hi" are arbitrary (usually the short Contact chunk).
+const GREETING = /^\s*(hi|hello|hey|hiya|yo|sup|good\s+(morning|afternoon|evening))\b[\s!.,?]*$/i;
+const THANKS = /^\s*(thanks|thank\s+you|thx|ok|okay|cool|great|got\s+it|bye|goodbye)\b[\s!.,?]*$/i;
+
+const SMALL_TALK = {
+  tech: {
+    greeting:
+      "Hi, I can help with questions about TechConnect's services, how a project runs, pricing and how to send an enquiry. What would you like to know?",
+    thanks: 'Happy to help. Anything else you would like to know about TechConnect?',
+  },
+};
+
 async function embedQuery(text) {
   const result = await genAI.models.embedContent({
     model: EMBEDDING_MODEL,
@@ -62,27 +78,49 @@ async function embedQuery(text) {
 }
 
 async function retrieveContext(queryEmbedding, scope, k = 5) {
-  const results = await DocChunk.aggregate([
-    {
-      $vectorSearch: {
-        index: 'vector_index',
-        path: 'embedding',
-        queryVector: queryEmbedding,
-        numCandidates: 100,
-        limit: k,
-        filter: { scope }, // requires { type: 'filter', path: 'scope' } in the Atlas index
-      },
+  const project = {
+    $project: {
+      text: 1,
+      source: 1,
+      link: 1,
+      scope: 1,
+      score: { $meta: 'vectorSearchScore' },
     },
-    {
-      $project: {
-        text: 1,
-        source: 1,
-        link: 1,
-        score: { $meta: 'vectorSearchScore' },
+  };
+
+  try {
+    return await DocChunk.aggregate([
+      {
+        $vectorSearch: {
+          index: 'vector_index',
+          path: 'embedding',
+          queryVector: queryEmbedding,
+          numCandidates: 100,
+          limit: k,
+          filter: { scope }, // requires { type: 'filter', path: 'scope' } in the Atlas index
+        },
       },
-    },
-  ]);
-  return results;
+      project,
+    ]);
+  } catch (err) {
+    // Safety net: if the Atlas index has no "scope" filter yet (or is still building),
+    // search without it and filter in JS so the bots keep answering. Chunks with no
+    // scope field count as "empire". Remove once the index is confirmed Active.
+    console.error('Scoped vector search failed, retrying unfiltered:', err.message);
+    const all = await DocChunk.aggregate([
+      {
+        $vectorSearch: {
+          index: 'vector_index',
+          path: 'embedding',
+          queryVector: queryEmbedding,
+          numCandidates: 200,
+          limit: k * 6,
+        },
+      },
+      project,
+    ]);
+    return all.filter((c) => (c.scope || 'empire') === scope).slice(0, k);
+  }
 }
 
 // Retries a Gemini generateContent call on transient 503 "high demand" errors.
@@ -106,10 +144,18 @@ async function answerQuery(userMessage, history = [], scope = 'empire') {
   if (!SCOPES[scope]) scope = 'empire';
   const cfg = SCOPES[scope];
 
+  const talk = SMALL_TALK[scope];
+  if (talk && GREETING.test(userMessage)) return { text: talk.greeting, links: [] };
+  if (talk && THANKS.test(userMessage)) return { text: talk.thanks, links: [] };
+
   // Include the previous user turn in the retrieval query so follow-ups
-  // like "how much is that one?" still find the right chunks.
+  // like "how much is that one?" still find the right chunks. Only short
+  // messages are treated as follow-ups; a full question stands on its own,
+  // otherwise the previous topic keeps dragging retrieval back to it.
+  const isFollowUp = userMessage.trim().split(/\s+/).length <= 6;
   const prevUser = [...history].reverse().find((m) => m.role === 'user');
-  const retrievalText = prevUser ? `${prevUser.text}\n${userMessage}` : userMessage;
+  const retrievalText =
+    prevUser && isFollowUp ? `${prevUser.text}\n${userMessage}` : userMessage;
 
   const queryEmbedding = await embedQuery(retrievalText);
   const retrieved = await retrieveContext(queryEmbedding, scope);
