@@ -211,7 +211,7 @@ Every enquiry starts with a short consultation and a written scope, so you know 
 - **Email:** `contact@vaniyketechconnect.com`
 - **Location:** Brantford, Ontario. Remote delivery worldwide.
 - **Not sure which service fits?** Describe the problem anyway. The consultation is where it gets mapped to the right service and engagement model.
-- **Alternative form:** the full enquiry form is also available at [vaniykemusicempire.com/tech-services](https://www.vaniykemusicempire.com/tech-services).
+- **Alternative form:** the full enquiry form is also available on the [Tech Services](https://www.vaniykemusicempire.com/tech-services) page of the Van Iyke Music Empire site.
 
 ---
 

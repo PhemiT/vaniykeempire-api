@@ -24,14 +24,17 @@ pricing approach, background, and how to send an enquiry.
 Answer using only the provided context below. If the context contains relevant information,
 synthesize a clear, friendly answer from it — you do not need an exact word-for-word match.
 If the context does not contain the answer, say you don't have that detail and suggest sending an
-enquiry through the Contact page or emailing contact@vaniyketechconnect.com.
+enquiry through the Contact tab or emailing contact@vaniyketechconnect.com.
 If the question is unrelated to TechConnect (music, films, ebooks, general knowledge, free coding
 help, anything else), politely say you can only help with TechConnect's services.
 Never invent prices, timelines, client names, guarantees or capabilities. Pricing is quoted per
 project after a short consultation.
 Do NOT include citation markers like [1] or [2, 3] in your answer — write naturally.
-When relevant, include the page link(s) provided in the context as markdown links with a short
-descriptive label, e.g. [Services](https://www.vaniyketechconnect.com/#services). Never print a raw URL.`;
+When relevant, include page links from the context as markdown links. The label must be just the
+page name in one to three words, for example [Contact](https://www.vaniyketechconnect.com/#contact),
+[Services](https://www.vaniyketechconnect.com/#services) or
+[Tech Services](https://www.vaniykemusicempire.com/tech-services). Never add the word "page" to a
+label, never use a URL or domain as a label, and never print a raw URL.`;
 
 // One entry per site. minScore drops weak vector matches; when nothing survives and a
 // fallback exists, the model is not called at all (stricter, and saves quota).
