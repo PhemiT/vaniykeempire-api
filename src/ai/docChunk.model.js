@@ -6,6 +6,7 @@ const docChunkSchema = new mongoose.Schema({
   source: { type: String, required: true },       // filename or URL
   link: { type: String },                          // page URL to cite back to user
   chunkIndex: { type: Number },
+  scope: { type: String, enum: ['empire', 'tech'], default: 'empire', index: true },
 }, { timestamps: true });
 
 module.exports = mongoose.model('DocChunk', docChunkSchema);

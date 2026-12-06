@@ -8,16 +8,27 @@ const DocChunk = require('./docChunk.model');
 const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const DOCS_DIR = path.join(__dirname, 'docs');
 
-// Hardcoded on purpose: ingestion usually runs locally, where FRONTEND_URL is localhost.
-// Change to https://www.… if that's where the site actually lives.
-const SITE_URL = 'https://vaniykemusicempire.com';
+// One entry per site. `dir` holds that site's markdown, `siteUrl` prefixes its
+// <!-- link: /path --> markers. Files directly in docs/ stay with the music empire,
+// so nothing existing has to move. Hardcoded on purpose: ingestion usually runs
+// locally, where FRONTEND_URL is localhost.
+const SCOPES = {
+  empire: {
+    dir: DOCS_DIR,
+    siteUrl: 'https://vaniykemusicempire.com',
+  },
+  tech: {
+    dir: path.join(DOCS_DIR, 'tech'),
+    siteUrl: 'https://www.vaniyketechconnect.com',
+  },
+};
 
 const MAX_CHUNK = 900; // characters
 const EMBEDDING_MODEL = 'gemini-embedding-001';
 const EMBEDDING_DIMENSIONS = 768; // must match query.js and the Atlas index
 
-const toUrl = (link) =>
-  !link ? null : /^https?:\/\//.test(link) ? link : SITE_URL + link;
+const toUrl = (link, siteUrl) =>
+  !link ? null : /^https?:\/\//.test(link) ? link : siteUrl + link;
 
 // Splits markdown at "##" and "###" headings. A <!-- link: /path --> line under a
 // heading sets that section's page; sub-sections inherit their parent's link.
@@ -108,12 +119,15 @@ async function embed(text) {
   return result.embeddings[0].values;
 }
 
-async function ingestAll() {
-  const files = fs.readdirSync(DOCS_DIR).filter((f) => /\.(md|txt)$/.test(f));
+async function prepareScope(scope) {
+  const { dir, siteUrl } = SCOPES[scope];
+  if (!fs.existsSync(dir)) throw new Error(`Docs folder not found for "${scope}": ${dir}`);
+
+  const files = fs.readdirSync(dir).filter((f) => /\.(md|txt)$/.test(f));
   const records = [];
 
   for (const file of files) {
-    const raw = fs.readFileSync(path.join(DOCS_DIR, file), 'utf-8');
+    const raw = fs.readFileSync(path.join(dir, file), 'utf-8');
     let index = 0;
 
     for (const section of parseSections(raw)) {
@@ -121,29 +135,47 @@ async function ingestAll() {
         // The heading is part of the chunk so "Sound Vault" questions match it
         const text = section.heading ? `${section.heading}\n\n${piece}` : piece;
         records.push({
+          scope,
           text,
           embedding: await embed(text),
           source: file,
-          link: toUrl(section.link),
+          link: toUrl(section.link, siteUrl),
           chunkIndex: index++,
         });
       }
     }
-    console.log(`Prepared ${file}: ${index} chunks`);
+    console.log(`[${scope}] Prepared ${file}: ${index} chunks`);
   }
+  return records;
+}
 
-  // Only replace the old data once everything has embedded successfully,
-  // so a failed run no longer leaves the bot with half a knowledge base.
-  await DocChunk.deleteMany({});
-  await DocChunk.insertMany(records);
-  console.log(`Ingestion complete: ${records.length} chunks.`);
+// ingestAll()        -> every scope (run this first, it also clears old unscoped chunks)
+// ingestAll('tech')  -> only that scope; the others are left untouched
+async function ingestAll(only) {
+  if (only && !SCOPES[only]) {
+    throw new Error(`Unknown scope "${only}". Use one of: ${Object.keys(SCOPES).join(', ')}`);
+  }
+  const names = only ? [only] : Object.keys(SCOPES);
+
+  // Embed everything first; only touch the database once all of it succeeded,
+  // so a failed run never leaves the bot with half a knowledge base.
+  const prepared = {};
+  for (const scope of names) prepared[scope] = await prepareScope(scope);
+
+  if (!only) await DocChunk.deleteMany({ scope: { $exists: false } }); // legacy chunks
+
+  for (const scope of names) {
+    await DocChunk.deleteMany({ scope });
+    await DocChunk.insertMany(prepared[scope]);
+    console.log(`[${scope}] Ingestion complete: ${prepared[scope].length} chunks.`);
+  }
 }
 
 if (require.main === module) {
   const mongoose = require('mongoose');
   mongoose
     .connect(process.env.MONGODB_URI)
-    .then(ingestAll)
+    .then(() => ingestAll(process.argv[2]))
     .then(() => mongoose.disconnect())
     .catch((err) => {
       console.error(err);
